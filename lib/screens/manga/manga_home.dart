@@ -1088,9 +1088,16 @@ class _ExtensionsTabState extends State<ExtensionsPanel> {
 
   ExtensionManager get ext => MangaStore.I.ext;
 
+  /// I repository Mihon/Tachiyomi (Keiyoushi, Aniyomi…) si riconoscono dall'indirizzo.
+  static bool _looksMihon(String u) {
+    final l = u.toLowerCase();
+    return l.endsWith('.pb') || l.endsWith('.pb.gz') || l.endsWith('/index.min.json') || l.contains('keiyoushi') || l.contains('tachiyomi') || l.contains('mihon') || l.contains('aniyomi') || l.contains('kohiden');
+  }
+
   Future<void> _addRepo() async {
     final url = TextEditingController();
     var manager = 'mangayomi';
+    var picked = false; // scelto a mano: non lo cambio più da solo
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
@@ -1106,11 +1113,17 @@ class _ExtensionsTabState extends State<ExtensionsPanel> {
                   label: Text(e.value, style: LK.body(13)),
                   selected: manager == e.key,
                   selectedColor: LK.accentSoft,
-                  onSelected: (_) => setD(() => manager = e.key),
+                  onSelected: (_) => setD(() {
+                    manager = e.key;
+                    picked = true;
+                  }),
                 ),
             ]),
             const SizedBox(height: 12),
             TvTextField(
+              onChanged: (v) {
+                if (!picked) setD(() => manager = _looksMihon(v) ? 'aniyomi' : 'mangayomi');
+              },
               controller: url,
               autofocus: true,
               url: true,
@@ -1122,7 +1135,7 @@ class _ExtensionsTabState extends State<ExtensionsPanel> {
             ),
             if (manager == 'aniyomi' && !MangaStore.I.mihonReady) ...[
               const SizedBox(height: 10),
-              Text('Per le estensioni Mihon serve prima attivarne il supporto (lo trovi in questa pagina).', style: LK.body(12.5, color: LK.accent)),
+              Text('È un repository Mihon: attivo io il supporto alle estensioni Mihon quando lo aggiungi.', style: LK.body(12.5, color: LK.accent)),
             ],
           ]),
           actions: [
@@ -1133,9 +1146,13 @@ class _ExtensionsTabState extends State<ExtensionsPanel> {
       }),
     );
     if (ok != true || url.text.trim().isEmpty) return;
+    // un indice .pb o index.min.json è sempre Mihon, anche se era rimasto scelto Mangayomi
+    final u = url.text.trim();
+    if (u.toLowerCase().endsWith('.pb') || u.toLowerCase().endsWith('.pb.gz')) manager = 'aniyomi';
     if (manager == 'aniyomi' && !MangaStore.I.mihonReady) {
-      _snack('Attiva prima il supporto alle estensioni Mihon.');
-      return;
+      _snack('Attivo il supporto alle estensioni Mihon…');
+      await _setupMihon();
+      if (!MangaStore.I.mihonReady) return;
     }
     try {
       await ext.addRepo(url.text.trim(), widget.type, manager);
